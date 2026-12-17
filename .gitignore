@@ -1,0 +1,41 @@
+# Local connections, rules and credentials
+*.yml
+*.yaml
+!/conf.example.yml
+!/redis-rules.example.yml
+/redis-inventory.qa.yml
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Reports and temporary files
+*.html
+!/report.html
+*.csv
+*.log
+*.tmp
+/reports/
+/tmp/
+redis-inventory-*/
+part-*
+
+# Builds and local development
+/bin/
+/dist/
+/redis-inventory
+*.exe
+*.test
+*.out
+*.zip
+*.sha256
+*.tar.gz
+/.cache/
+/.gocache/
+/.idea/
+/.vscode/
+.DS_Store
+go.work
+go.work.sum

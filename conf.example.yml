@@ -1,0 +1,8 @@
+# Copy to conf.yml. Set host to a list of Redis Cluster seed addresses.
+# Supply credentials at runtime via REDIS_PASSWORD and -username.
+ext:
+  redisc:
+    dbs:
+      - key: redisc_db
+        host: []
+        proxyips: {}

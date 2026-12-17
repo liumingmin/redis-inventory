@@ -1,0 +1,11 @@
+# 匹配整个键名，第一条匹配的规则生效。* 仅匹配一个冒号分隔的字段。
+# name 是报告上的固定名称，请勿填写个人标识或原始 Key。
+rules:
+  - pattern: "catalog:item:detail:*"
+    name: "catalog:item:detail"
+  - pattern: "cart:line:*:*"
+    name: "cart:line"
+  - pattern: "tenant:*:items"
+    name: "tenant:*:items"
+  - pattern: "cache:region:*:entry:*"
+    name: "cache:region:*:entry"

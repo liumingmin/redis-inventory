@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Redis 集群盘点报告</title>
+<style>
+:root{--bg:#f3f6f8;--ink:#142b39;--muted:#617583;--line:#dfe7eb;--teal:#007e70;--a:258px;--b:114px;--c:96px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;z-index:8;background:#102e39;color:white}
+.header,main{width:min(1500px,94%);margin:auto}
+.header,.brand,nav,.row,.tools,.pager,.title{display:flex;align-items:center}
+.header,.row,.title{justify-content:space-between;gap:16px}
+.brand{font-size:18px;gap:10px;font-weight:650;white-space:nowrap}
+nav{gap:4px;overflow:auto}
+nav a{display:block;white-space:nowrap;text-decoration:none;color:#c1d4dc;padding:20px 15px 17px;border-bottom:3px solid transparent}
+nav a:hover,nav a.active{color:#fff;background:#ffffff0c;border-color:#52dac0}
+main{padding:8px 0 40px}
+section{scroll-margin-top:76px;margin-top:24px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:21px;letter-spacing:.2px}
+h3{font-size:16px}
+small,.muted,p{color:var(--muted);font-size:13px}
+.title{margin-bottom:14px;flex-wrap:wrap;gap:8px}
+.title h1,.title h2{display:flex;align-items:center;gap:12px}
+.num{font:600 12px Consolas,monospace;color:var(--teal);letter-spacing:.5px;border:1px solid #c5e2dc;border-radius:5px;padding:5px 7px;background:#e5f4f0}
+.tag{display:inline-flex;align-items:center;border-radius:16px;background:#dcf4ec;color:#086951;font-size:12px;font-weight:600;padding:4px 11px;white-space:nowrap}
+.warn{background:#fff2dc;color:#a95410}
+.notice{padding:10px 16px;border-radius:7px;margin-bottom:12px;overflow-wrap:anywhere}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.card,.panel,dialog{border:1px solid var(--line);background:#fff;border-radius:12px;box-shadow:0 2px 4px #22364104}
+.card{padding:16px 19px;min-width:0}
+.card span{font-size:13px;color:var(--muted)}
+.card strong{display:block;font-size:clamp(18px,2vw,29px);font-weight:650;line-height:1.3;margin-top:7px;overflow-wrap:anywhere}
+.card:first-child{background:#096b64;color:#fff;border-color:transparent}
+.card:first-child span{color:#d2f5ed}
+.card em{font-size:12px;font-style:normal;color:var(--teal);margin-left:8px;font-weight:500}
+.panel{padding:20px;min-width:0}
+.caption{margin-top:10px;line-height:1.75}
+button,input,select{font:inherit;color:inherit;border:1px solid #ccd9df;background:white;border-radius:7px;padding:7px 11px;min-height:36px}
+button,select{cursor:pointer}
+button:hover:not(:disabled),select:hover,input:hover{border-color:var(--teal);color:var(--teal)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #09ac96;outline-offset:2px}
+button.flat{border:0;background:none;padding:0;min-height:0;color:var(--teal);font-weight:600;text-align:left;max-width:100%;overflow-wrap:anywhere}
+button.flat:hover{text-decoration:underline}
+.tools,.pager{gap:9px;flex-wrap:wrap}
+.tools{margin-bottom:13px}
+.tools input{margin-left:auto;width:min(100%,285px)}
+.pager{justify-content:flex-end;margin-top:14px}
+.pager span{margin-right:auto;color:var(--muted)}
+.frame{overflow:auto;border:1px solid var(--line);border-radius:8px;max-height:70vh}
+.frame.full{max-height:none}
+table{width:100%;font-size:13px;border-spacing:0;white-space:nowrap}
+th,td{padding:10px 13px;text-align:right;border-bottom:1px solid #e8eef1}
+th{background:#f1f6f8;color:#496171;font-weight:600;position:sticky;top:0;z-index:2}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#f3faf8}
+tfoot td{background:#edf5f5;font-weight:bold;border-top:1px solid #cfdfe2;position:sticky;bottom:0;z-index:2}
+.matrix{width:max-content;min-width:100%;table-layout:fixed}
+.matrix th button{font-size:13px;min-height:0;padding:0;background:none;border:0;color:inherit;font-weight:600}
+.matrix th[aria-sort=descending],.matrix th[aria-sort=ascending]{color:var(--teal)}
+.matrix td,.matrix th{min-width:109px}
+.matrix tr>:nth-child(-n+3){position:sticky;z-index:1;background:white}
+.matrix tr>:first-child{left:0;width:var(--a);min-width:var(--a);max-width:var(--a);overflow:hidden;text-overflow:ellipsis}
+.matrix tr>:nth-child(2){left:var(--a);width:var(--b);min-width:var(--b);max-width:var(--b)}
+.matrix tr>:nth-child(3){left:calc(var(--a) + var(--b));width:var(--c);min-width:var(--c);max-width:var(--c);box-shadow:3px 0 4px #1934420d}
+.matrix thead tr>:nth-child(-n+3),.matrix tfoot tr>:nth-child(-n+3){z-index:4;background:#edf5f5}
+.matrix .flat{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.matrix tr:hover td{box-shadow:inset 0 0 0 100px #055d6c09}
+.bars{display:grid;gap:2px;margin:14px 0 20px}
+.bar{display:grid;grid-template-columns:120px 1fr 115px 75px;align-items:center;gap:12px;min-height:28px;width:100%;padding:3px 8px;border:0;text-align:right;font-size:13px}
+.bar span:first-child{text-align:left}
+.bar:hover{background:#f3f8f8}
+.track{height:11px;background:#edf2f4;border-radius:3px;overflow:hidden}
+.track i{display:block;background:#0d9485;height:100%;border-radius:3px}
+.bar:first-child i{background:#d89331}
+.bar b{font-weight:600}
+.bar small{color:var(--muted)}
+.legend{display:flex;gap:16px;font-size:12px;white-space:nowrap;color:var(--muted)}
+.legend span:before{display:inline-block;content:"";height:8px;width:8px;border-radius:2px;background:#0d9485;margin-right:5px}
+.legend span:first-child:before{background:#d89331}
+dialog{width:min(900px,95vw);color:inherit;padding:20px;max-height:92vh}
+dialog::backdrop{background:#09213177}
+dialog .row{position:sticky;top:-20px;background:white;z-index:4;padding:15px 0}
+dialog h2{overflow-wrap:anywhere;font-size:18px}
+dialog .cards{grid-template-columns:repeat(5,1fr);gap:6px}
+dialog .card{padding:11px}
+dialog .card strong{font-size:17px}
+.empty{text-align:center!important;color:var(--muted);padding:22px}
+.nodes{margin-top:18px}
+.nodes .frame{max-height:none}
+.nodes table tr>:first-child{position:sticky;left:0;background:#f1f6f8;z-index:1}
+.nodes tr td:first-child{text-align:left}
+.nodes td,.nodes th{min-width:100px}
+footer{font-size:12px;color:var(--muted);padding-top:20px;line-height:1.8}
+@media(max-width:930px){
+.header{display:block;padding-top:10px}
+nav a{padding:9px 11px 8px}
+section{scroll-margin-top:112px}
+.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.panel{padding:12px}
+:root{--a:180px;--b:98px;--c:82px}
+}
+@media(max-width:620px){
+:root{--a:108px;--b:77px;--c:67px}
+.card{padding:12px}
+.card em{display:block;margin:3px 0 0}
+.cards{gap:7px}
+.row{flex-wrap:wrap;gap:8px}
+.bar{grid-template-columns:88px 1fr 74px 52px;gap:5px;font-size:12px;padding:4px 0}
+.bar small{font-size:11px}
+nav a{font-size:13px;padding:9px 7px}
+th,td{padding:9px 5px;font-size:12px}
+.matrix th button{font-size:11px}
+.tools input{width:100%;margin:0}
+dialog .row{flex-wrap:nowrap}
+.brand{font-size:16px}
+main{width:96%}
+}
+</style>
+</head>
+<body>
+<header><div class="header">
+<div class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#6de5cc" stroke-width="2" stroke-linejoin="round"><path d="M2 10 16 3 30 10 16 17Z" fill="#0a7168"/><path d="m2 16 14 7 14-7M2 22l14 7 14-7"/></svg>Redis 集群盘点报告</div>
+<nav><a href="#overview">概览</a><a href="#ttl">生命周期</a><a href="#prefix">前缀分析</a><a href="#rank">区间排行</a><a href="#nodes">主节点</a></nav>
+</div></header>
+<main>
+<section id="overview">
+<div class="title"><h1>集群概览 <span class="tag" id="status"></span></h1><small id="time"></small></div>
+<div id="warnings"></div>
+<div class="notice" style="background:#e2f3ed" id="extra" hidden>
+<strong>更多前缀明细</strong>　<a id="csvLink" style="color:#056459" download></a>
+<p id="extraSummary"></p>
+<p>主表按去重后的 Key 总数保留各层级的大类。其余前缀已计入汇总行，请勿重复相加。CSV 逐项保留名称、数量及 17 档生命周期，和 HTML 放在同一目录即可下载。排行榜仅比较单独展示的业务前缀。</p>
+</div>
+<div class="cards" id="metrics"></div>
+<p class="caption" id="quality"></p>
+</section>
+<section id="ttl">
+<div class="title"><h2><span class="num">01</span>生命周期分布</h2><div class="legend"><span>永久有效</span><span>设有过期时间</span></div></div>
+<div class="panel"><div class="row"><h3>按剩余有效期统计</h3><small>点击区间查看业务排行</small></div>
+<div id="chart" class="bars"></div><div class="frame full" id="distribution"></div></div>
+</section>
+<section id="prefix">
+<div class="title"><h2><span class="num">02</span>业务前缀与生命周期</h2><small>点击列名排序，点击前缀查看详情</small></div>
+<div class="panel">
+<div class="tools"><select aria-label="分类层级" id="level"><option value="BizPrefixes">业务前缀</option><option value="Level1Prefixes">一级前缀</option><option value="Level2Prefixes">二级前缀</option></select>
+<select id="mode" aria-label="统计方式"><option value="count">Key 数量</option><option value="row">行内占比</option><option value="col">列内占比</option></select>
+<input id="search" type="search" aria-label="搜索前缀" placeholder="搜索前缀"></div>
+<div class="frame" id="cross"></div>
+<div class="pager"><span id="pageInfo"></span><button id="prev">上一页</button><button id="next">下一页</button></div>
+<p class="caption">颜色越深，当前列数值越大。行内占比按前缀总数计算，列内占比按该区间全局总数计算。合计覆盖筛选结果的所有页。</p>
+</div></section>
+<section id="rank">
+<div class="title"><h2><span class="num">03</span>生命周期业务排行</h2><small id="rankInfo"></small></div>
+<div class="panel"><div class="tools"><select id="period" aria-label="生命周期"></select><select id="limit" aria-label="排行范围"><option value="50">前 50 名</option><option value="all">全部分类</option></select></div>
+<div class="frame" id="ranking"></div></div></section>
+<section id="nodes">
+<div class="title"><h2><span class="num">04</span>主节点统计</h2><small>内存按节点采集，仅统计主节点</small></div>
+<div class="panel"><div class="frame" id="memory"></div><p class="caption">内存使用率按已使用内存与内存上限计算。未设上限或指标缺失时显示 —。</p>
+<div class="nodes"><h3>节点生命周期分布</h3><div class="frame caption" id="nodeBuckets"></div></div>
+</div></section>
+<footer>统计反映扫描期间的剩余 TTL，扫描期间新增、删除或更新的 Key 可能影响结果。1 天按 24 小时计算，1 年按 365 天计算。分类按固定天数划分，边界归入较短区间。</footer>
+</main>
+<dialog id="detail"><div class="row"><h2 id="detailName"></h2><button id="close" aria-label="关闭详情">关闭</button></div><div class="cards" id="detailStats"></div><div class="bars" id="detailChart"></div><div id="detailTable" class="frame full"></div></dialog>
+<script type="application/json" id="inventory"><!--INVENTORY_DATA--></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const report=JSON.parse($('inventory').textContent), stats=report.Stats, global=stats.Global;
+const remainder='[其余前缀 · 见明细]';
+const intervals=report.Intervals, labels=intervals.map(i=>i.Label), business=Object.entries(stats.BizPrefixes).filter(([name])=>name!==remainder);
+const businessCount=business.length+(report.Omitted?.[2]||0);
+const fmt=n=>n.toLocaleString('en-US'), ratio=(n,d)=>d?n/d:0;
+function pct(n,d){
+  const percent=ratio(n,d)*100;
+  return percent>0 && percent<0.01 ? '＜0.01%' : percent.toFixed(2)+'%';
+}
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const bytes=n=>{
+  if(!Number.isFinite(n))return '—';
+  const scale=n>0?Math.min(4,Math.floor(Math.log2(n)/10)):0;
+  return (n/1024**scale).toFixed(scale?2:0)+' '+['B','KiB','MiB','GiB','TiB'][scale];
+};
+const card=(label,value,note='')=>'<div class="card"><span>'+label+'</span><strong>'+escapeText(value)+(note?'<em>'+note+'</em>':'')+'</strong></div>';
+const row=cells=>'<tr>'+cells.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>';
+function table(headers,rows,foot='',css=''){
+  return '<table class="'+css+'"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+    (rows.join('')||'<tr><td class="empty" colspan="'+headers.length+'">暂无匹配数据</td></tr>')+
+    '</tbody>'+(foot?'<tfoot>'+foot+'</tfoot>':'')+'</table>';
+}
+function above(days){
+  const cut=intervals.findIndex(i=>i.UpperMS===days*86400000);
+  return global.Buckets.slice(cut+1).reduce((n,v)=>n+v,0);
+}
+function overview(){
+  const incomplete=report.Warnings?.length;
+  $('status').textContent=incomplete?'数据不完整':'扫描完成';
+  if(incomplete)$('status').classList.add('warn');
+  $('time').textContent='扫描开始  '+report.Started;
+  const messages=report.Warnings||[];
+  if(report.PrefixFile){
+    $('extra').hidden=false;
+    $('csvLink').href='./'+encodeURIComponent(report.PrefixFile);
+    $('csvLink').textContent=report.PrefixFile;
+    const groups=[stats.Level1Prefixes,stats.Level2Prefixes,stats.BizPrefixes];
+    $('extraSummary').textContent=['一级','二级','业务'].map((name,i)=>name+'前缀 '+fmt(report.Omitted[i])+' 个，涉及 '+fmt(groups[i][remainder]?.Total||0)+' 个 Key').join('　·　');
+  }
+  $('warnings').innerHTML=messages.map(m=>'<div class="notice warn">'+escapeText(m)+'</div>').join('');
+  const totalMem=report.Nodes.reduce((n,v)=>n+v.Memory.used_memory,0);
+  const metric=(name,n)=>card(name,fmt(n),pct(n,global.Total));
+  $('metrics').innerHTML=card('有效 Key 总数',fmt(global.Total))+card('主节点数量',fmt(report.Nodes.length))+
+    card('已使用内存',bytes(totalMem))+card('业务前缀数量',fmt(businessCount))+
+    metric('永久有效',global.Buckets[0])+metric('剩余超过 30 天',above(30))+metric('剩余超过 1 年',above(365))+card('扫描耗时',report.Duration);
+  $('quality').textContent='已排除重复记录 '+fmt(report.Duplicates)+' 条，扫描时已失效 '+fmt(report.Expired)+' 条。超过指定期限的统计仅包含设有过期时间的 Key。';
+}
+function bars(id,data,interactive){
+  const max=Math.max(1,...data.Buckets);
+  $(id).innerHTML=labels.map((name,i)=>{
+    const n=data.Buckets[i],tag=interactive?'button':'div';
+    return '<'+tag+' class="bar" data-bin="'+i+'"><span>'+name+'</span><span class="track"><i style="width:'+(100*n/max)+'%"></i></span><b>'+fmt(n)+'</b><small>'+pct(n,data.Total)+'</small></'+tag+'>';
+  }).join('');
+}
+function distribution(){
+  bars('chart',global,true);
+  const rows=labels.map((name,i)=>row([
+    '<button class="flat" data-bin="'+i+'">'+name+'</button>',fmt(global.Buckets[i]),pct(global.Buckets[i],global.Total),
+    fmt(business.reduce((n,[,s])=>n+Number(s.Buckets[i]>0),report.OmittedBizBuckets?.[i]||0))]));
+  $('distribution').innerHTML=table(['生命周期','Key 数量','数量占比','涉及业务前缀数'],rows,
+    row(['合计',fmt(global.Total),pct(global.Total,global.Total),fmt(businessCount)]));
+  $('ttl').onclick=e=>{
+    const item=e.target.closest('[data-bin]');
+    if(item){$('period').value=item.dataset.bin;ranking();location.hash='rank';$('rank').scrollIntoView();}
+  };
+}
+
+function detail(name,s){
+  $('detailName').textContent=name;
+  const most=s.Buckets.indexOf(Math.max(...s.Buckets));
+  $('detailStats').innerHTML=card('Key 总数',fmt(s.Total))+card('集群数量占比',pct(s.Total,global.Total))+
+    card('永久有效',fmt(s.Buckets[0]))+card('涉及区间',s.Buckets.filter(Boolean).length)+card('最多的区间',labels[most]);
+  bars('detailChart',s,false);
+  $('detailTable').innerHTML=table(['生命周期','Key 数量','前缀内部占比','占该区间总量'],labels.map((v,i)=>
+    row([v,fmt(s.Buckets[i]),pct(s.Buckets[i],s.Total),pct(s.Buckets[i],global.Buckets[i])])));
+  $('detail').showModal();
+  $('detail').scrollTop=0;
+}
+$('close').onclick=()=>$('detail').close();
+const link=name=>'<button class="flat" data-name="'+escapeText(name)+'" title="'+escapeText(name)+'">'+escapeText(name)+'</button>';
+const perPage=50;
+let page=0, sort=1, direction=-1;
+function matrix(){
+  const group=stats[$('level').value],query=$('search').value.trim().toLowerCase(),mode=$('mode').value;
+  const list=Object.entries(group).filter(([name])=>name.toLowerCase().includes(query));
+  const value=(s,i)=>mode==='count'?s.Buckets[i]:ratio(s.Buckets[i],mode==='row'?s.Total:global.Buckets[i]);
+  const col=s=>sort<3?s.Total:value(s,sort-3);
+  list.sort(([a,x],[b,y])=>{
+    const diff=sort===0?a.localeCompare(b):col(x)-col(y);
+    return diff*direction||a.localeCompare(b);
+  });
+  let sum={Total:0,Buckets:labels.map(()=>0)},peak=labels.map(()=>0);
+  for(const [,s] of list){
+    sum.Total+=s.Total;
+    s.Buckets.forEach((n,i)=>{sum.Buckets[i]+=n;peak[i]=Math.max(peak[i],value(s,i));});
+  }
+  const titles=[$('level').selectedOptions[0].textContent,'总数','全局占比',...labels];
+  const headers=titles.map((name,i)=>'<button data-sort="'+i+'">'+name+(sort===i?(direction>0?' ↑':' ↓'):'')+'</button>');
+  function line(name,s,foot){
+    const label=name===remainder && report.PrefixFile?'<a href="#extra" style="color:#076759">'+remainder+'</a>':link(name);
+    const cells=[foot?name:label,fmt(s.Total),pct(s.Total,global.Total)];
+    return '<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+s.Buckets.map((n,i)=>{
+      const k=value(s,i),v=mode==='count'?fmt(n):pct(k,1);
+      const heat=!foot && k?' style="background-color:rgba(9,161,139,'+(.025+.36*Math.sqrt(k/peak[i]))+')"':'';
+      return '<td'+heat+' title="'+fmt(n)+' 个 Key">'+v+'</td>';
+    }).join('')+'</tr>';
+  }
+  const start=page*perPage, pages=Math.max(1,Math.ceil(list.length/perPage));
+  $('cross').innerHTML=table(headers,list.slice(start,start+perPage).map(([name,s])=>line(name,s,false)),
+    line('合计',sum,true),'matrix');
+  $('cross').querySelectorAll('th')[sort].setAttribute('aria-sort',direction>0?'ascending':'descending');
+  $('cross').scrollTop=0;
+  $('pageInfo').textContent='共 '+fmt(list.length)+' 行  ·  第 '+(page+1)+' / '+pages+' 页';
+  $('prev').disabled=page===0;
+  $('next').disabled=page+1>=pages;
+}
+$('cross').onclick=e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  if(b.hasAttribute('data-name'))return detail(b.dataset.name,stats[$('level').value][b.dataset.name]);
+  const i=Number(b.dataset.sort);
+  direction=i===sort?-direction:(i===0?1:-1);
+  sort=i;page=0;matrix();
+};
+$('prev').onclick=()=>{page--;matrix();};
+$('next').onclick=()=>{page++;matrix();};
+$('search').oninput=$('level').onchange=$('mode').onchange=()=>{page=0;matrix();};
+function ranking(){
+  const i=Number($('period').value);
+  const list=business.filter(([,s])=>s.Buckets[i]>0).sort(([a,x],[b,y])=>y.Buckets[i]-x.Buckets[i]||a.localeCompare(b));
+  const shown=$('limit').value==='all'?list:list.slice(0,50);
+  const more=report.OmittedBizBuckets?.[i]||0;
+  $('rankInfo').textContent=fmt(global.Buckets[i])+' 个 Key  ·  '+fmt(list.length+more)+' 个业务前缀'+(more?'，其中 '+fmt(more)+' 个见 CSV':'');
+  $('ranking').innerHTML=table(['排名','业务前缀','区间 Key 数量','区间内占比','业务内部占比'],
+    shown.map(([name,s],j)=>row([j+1,link(name),fmt(s.Buckets[i]),pct(s.Buckets[i],global.Buckets[i]),pct(s.Buckets[i],s.Total)])));
+}
+$('period').innerHTML=labels.map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('');
+$('period').onchange=$('limit').onchange=ranking;
+$('ranking').onclick=e=>{
+  const b=e.target.closest('[data-name]');
+  if(b)detail(b.dataset.name,stats.BizPrefixes[b.dataset.name]);
+};
+function nodes(){
+  const rows=[],times=[];
+  for(const n of report.Nodes){
+    const m=n.Memory,s=stats.Nodes[n.Addr],addr=escapeText(n.Addr);
+    const status='<span class="tag '+(n.Errors?'warn':'')+'">'+escapeText(n.Status)+'</span>';
+    rows.push(row([addr,fmt(s.Total),pct(s.Total,global.Total),bytes(m.used_memory),bytes(m.used_memory_dataset),
+      m.maxmemory===0?'未设上限':bytes(m.maxmemory),m.maxmemory&&m.used_memory!=null?pct(m.used_memory,m.maxmemory):'—',
+      bytes(m.used_memory_peak),bytes(m.used_memory_rss),m.mem_fragmentation_ratio?.toFixed(2)??'—',
+      escapeText(n.Duration),status,n.Errors,n.Retries,fmt(n.Expired)]));
+    times.push(row([addr,...s.Buckets.map(fmt)]));
+  }
+  $('memory').innerHTML=table(['主节点','Key 数量','全局占比','已使用内存','数据集内存','内存上限','使用率','峰值内存','RSS 内存','碎片率','耗时','状态','异常次数','重试次数','失效数量'],rows);
+  $('nodeBuckets').innerHTML=table(['主节点',...labels],times,row(['合计',...global.Buckets.map(fmt)]));
+}
+function highlight(){
+  let active='overview';
+  for(const s of document.querySelectorAll('section'))if(s.getBoundingClientRect().top<135)active=s.id;
+  if(window.innerHeight+scrollY>=document.documentElement.scrollHeight-5)active='nodes';
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+active));
+}
+overview();distribution();matrix();ranking();nodes();highlight();
+window.addEventListener('scroll',highlight,{passive:true});
+</script>
+</body>
+</html>
